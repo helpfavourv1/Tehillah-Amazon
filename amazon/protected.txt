@@ -1,0 +1,5 @@
+.git
+amazon
+sync-from-main.sh
+app/pubspec.lock
+AppstoreAuthenticationKey.pem

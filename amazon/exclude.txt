@@ -1,0 +1,6 @@
+.git
+app/ios
+app/pubspec.lock
+codemagic.yaml
+.github/workflows/godot_spike.yml
+.github/workflows/bootstrap_platform.yml
