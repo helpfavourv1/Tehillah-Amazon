@@ -50,6 +50,36 @@ def build_workflow(text):
     # Many Fire tablets run a 32-bit system, so the Amazon APK carries both.
     text = text.replace(old, "--target-platform android-arm,android-arm64")
     text = text.replace('NOTE="Release-mode APK for 64-bit phones."', 'NOTE="Release-mode APK for Fire tablets and phones (32-bit and 64-bit)."')
+
+    # Obfuscation symbols are kept apart per build, and an AAB is built too.
+    apk_build = (
+        "        run: flutter build apk --release --target-platform android-arm,android-arm64 "
+        "--obfuscate --split-debug-info=build/symbols\n"
+    )
+    assert apk_build in text
+    text = text.replace(apk_build, apk_build.replace("build/symbols", "build/symbols/apk") + (
+        "\n      - name: Build release AAB\n"
+        "        working-directory: app\n"
+        "        run: flutter build appbundle --release --target-platform android-arm,android-arm64 "
+        "--obfuscate --split-debug-info=build/symbols/aab\n"))
+    cp = '          cp app/build/app/outputs/flutter-apk/app-release.apk "dist/tehillah-amazon-${GITHUB_SHA::7}.apk"\n'
+    assert cp in text
+    text = text.replace(cp, cp + '          cp app/build/app/outputs/bundle/release/app-release.aab "dist/tehillah-amazon-${GITHUB_SHA::7}.aab"\n')
+    text = text.replace("name: Name the APK", "name: Name the APK and the AAB")
+    marker = "      - uses: actions/upload-artifact@v4\n        with:\n          name: tehillah-symbols"
+    assert marker in text
+    text = text.replace(marker, (
+        "      - name: Show the signing certificate\n"
+        "        run: |\n"
+        "          {\n"
+        "            echo '### Signing certificate of the APK'\n"
+        "            echo '```'\n"
+        "            keytool -printcert -jarfile \"dist/tehillah-amazon-${GITHUB_SHA::7}.apk\" | grep -E 'Owner|SHA1|SHA256'\n"
+        "            echo '```'\n"
+        "          } >> \"$GITHUB_STEP_SUMMARY\"\n\n") + marker)
+    text = text.replace("gh release create \"$TAG\" dist/*.apk", "gh release create \"$TAG\" dist/*.apk dist/*.aab")
+    text = text.replace('echo "https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/tehillah-amazon-${GITHUB_SHA::7}.apk" >> "$GITHUB_STEP_SUMMARY"',
+        'echo "https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/tehillah-amazon-${GITHUB_SHA::7}.apk" >> "$GITHUB_STEP_SUMMARY"\n          echo "https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/tehillah-amazon-${GITHUB_SHA::7}.aab" >> "$GITHUB_STEP_SUMMARY"')
     return text
 
 
