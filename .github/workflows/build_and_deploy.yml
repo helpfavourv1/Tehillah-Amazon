@@ -73,11 +73,13 @@ jobs:
           cp app/build/app/outputs/bundle/release/app-release.aab "dist/tehillah-amazon-${GITHUB_SHA::7}.aab"
 
       - name: Show the signing certificate
+        continue-on-error: true
         run: |
           {
             echo '### Signing certificate of the APK'
             echo '```'
-            keytool -printcert -jarfile "dist/tehillah-amazon-${GITHUB_SHA::7}.apk" | grep -E 'Owner|SHA1|SHA256'
+            APKSIGNER=$(ls "${ANDROID_HOME:-$ANDROID_SDK_ROOT}"/build-tools/*/apksigner | sort -V | tail -1)
+            "$APKSIGNER" verify --print-certs "dist/tehillah-amazon-${GITHUB_SHA::7}.apk" | grep -E 'certificate (DN|SHA-1|SHA-256)' || echo 'could not read the certificate'
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 

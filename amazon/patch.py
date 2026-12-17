@@ -70,11 +70,13 @@ def build_workflow(text):
     assert marker in text
     text = text.replace(marker, (
         "      - name: Show the signing certificate\n"
+        "        continue-on-error: true\n"
         "        run: |\n"
         "          {\n"
         "            echo '### Signing certificate of the APK'\n"
         "            echo '```'\n"
-        "            keytool -printcert -jarfile \"dist/tehillah-amazon-${GITHUB_SHA::7}.apk\" | grep -E 'Owner|SHA1|SHA256'\n"
+        "            APKSIGNER=$(ls \"${ANDROID_HOME:-$ANDROID_SDK_ROOT}\"/build-tools/*/apksigner | sort -V | tail -1)\n"
+        "            \"$APKSIGNER\" verify --print-certs \"dist/tehillah-amazon-${GITHUB_SHA::7}.apk\" | grep -E 'certificate (DN|SHA-1|SHA-256)' || echo 'could not read the certificate'\n"
         "            echo '```'\n"
         "          } >> \"$GITHUB_STEP_SUMMARY\"\n\n") + marker)
     text = text.replace("gh release create \"$TAG\" dist/*.apk", "gh release create \"$TAG\" dist/*.apk dist/*.aab")
