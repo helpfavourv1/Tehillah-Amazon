@@ -13,6 +13,10 @@ abstract interface class StageScene {
   /// Poses everything for this instant.
   void sync();
 
+  /// Adds the stadium model and its crowd after the pitch is already on
+  /// screen, so the player never waits on them. Never throws.
+  Future<void> enhance();
+
   /// Lightens the picture for a slow device (a thinner crowd). Called at most
   /// once, while the scene is on screen.
   void reduceDetail();
