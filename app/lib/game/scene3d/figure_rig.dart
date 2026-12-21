@@ -28,22 +28,19 @@ final class FigureRig {
   /// faster than ten.
   static const Map<String, double> clipStart = <String, double>{
     'defeat': 0.0,
-    'gk_block': 5.8,
-    'gk_catch': 9.3,
-    'gk_dive': 12.433,
-    'gk_idle': 16.7,
-    'gk_miss': 22.367,
-    'idle_a': 26.333,
-    'penalty_kick': 31.0,
-    'sling_pitch': 33.533,
-    'victory': 37.033,
+    'gk_block': 4.0,
+    'gk_catch': 7.5,
+    'gk_dive': 10.633,
+    'gk_idle': 14.9,
+    'gk_miss': 20.567,
+    'idle_a': 24.533,
+    'penalty_kick': 29.2,
+    'sling_pitch': 31.733,
+    'victory': 35.233,
   };
 
   /// The clips run one frame past their listed length.
   static const double _clipSlack = 0.033;
-
-  /// The longest a figure stays hidden while its animation unpacks.
-  static const Duration _hiddenFor = Duration(seconds: 6);
 
   static final Map<String, Future<Node>> _templates = <String, Future<Node>>{};
 
@@ -64,13 +61,6 @@ final class FigureRig {
 
   /// Starts [template] in the background; failures are left for the stage to
   /// meet when it needs the figure.
-  /// Only the still figure, which is all the pitch waits for. The animation
-  /// unpacks after it, so it never competes with the kits and ball for the
-  /// device's threads while the loading screen is up.
-  static void preloadMesh() {
-    unawaited(template(meshAsset).then((Node _) {}, onError: (Object _) {}));
-  }
-
   static void preload(String asset) {
     unawaited(template(meshAsset).then((Node _) {}, onError: (Object _) {}));
     unawaited(template(asset).then((Node _) {}, onError: (Object _) {}));
@@ -111,30 +101,34 @@ final class FigureRig {
       ..doubleSided = material.doubleSided;
   }
 
-  /// A figure that is on the pitch at once but stays hidden until [asset]'s
-  /// animation has been unpacked in the background and attached, so nobody
-  /// sees it stiff in its bind pose, for at most [_hiddenFor]. If the animation
-  /// cannot load the figure is shown still rather than not at all.
+  /// The figure comes back at once, standing hidden; [animated] completes when
+  /// its animation has been unpacked and attached, true if it worked. A scene
+  /// must wait for it before the match starts: the match clock drives the
+  /// poses, so a figure that gets its animation late would kick after the ball
+  /// has already gone.
   static Future<FigureRig> load(String asset) async {
     final FigureRig rig = FigureRig._(_copyOf(await template(meshAsset)));
     rig.node.visible = false;
-    // A player is never missing for long: if the animation is slow to arrive
-    // the figure shows standing still and starts moving when it does.
-    Timer(_hiddenFor, () {
-      if (!rig._disposed) {
-        rig.node.visible = true;
-      }
-    });
-    unawaited(rig._attach(asset));
+    rig.animated = rig._attach(asset);
     return rig;
   }
 
-  Future<void> _attach(String asset) async {
+  /// Completes true once every clip is attached and the figure is shown.
+  late final Future<bool> animated;
+
+  /// Set only by CI probes, to hold the animation back like a slow phone does.
+  @visibleForTesting
+  static Duration debugAnimationDelay = Duration.zero;
+
+  Future<bool> _attach(String asset) async {
     try {
+      if (debugAnimationDelay > Duration.zero) {
+        await Future<void>.delayed(debugAnimationDelay);
+      }
       final Stopwatch watch = Stopwatch()..start();
       final Node source = await template(asset);
       if (_disposed) {
-        return;
+        return false;
       }
       final Animation all = source.parsedAnimations.firstWhere((Animation a) => a.name == 'all');
       for (final String name in clipStart.keys) {
@@ -144,11 +138,11 @@ final class FigureRig {
           ..weight = 0;
       }
       debugPrint('FigureRig: animation attached after ${watch.elapsedMilliseconds} ms');
-    } on Object catch (error) {
-      debugPrint('FigureRig: animation unavailable ($error); figure stays still');
-    }
-    if (!_disposed) {
       node.visible = true;
+      return true;
+    } on Object catch (error) {
+      debugPrint('FigureRig: animation unavailable ($error)');
+      return false;
     }
   }
 
