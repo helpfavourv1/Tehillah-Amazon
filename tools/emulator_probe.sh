@@ -30,10 +30,19 @@ if [ "${PROBE_SYNC:-0}" = "1" ]; then
   # One screenshot per "SPIKE shot:" log line, until "SPIKE flow: done" (or 25 minutes).
   n=0
   last=""
+  bursts_done=0
   : > probe/shots.txt
   for _ in $(seq 1 1500); do
     log="$(adb logcat -d -v time -s flutter:I 2>/dev/null | grep -E 'SPIKE shot:|SPIKE flow: done|APPERR' || true)"
     cur="$(printf '%s\n' "$log" | grep 'SPIKE shot:' | tail -1)"
+    # A burst: the app says a kick is about to be released; take frames back to back.
+    burst="$(adb logcat -d -v time -s flutter:I 2>/dev/null | grep -c 'SPIKE burst:' || true)"
+    if [ "${burst:-0}" -gt "${bursts_done:-0}" ] && [ "${bursts_done:-0}" -lt 6 ]; then
+      bursts_done=$((bursts_done + 1))
+      for j in 1 2 3 4 5 6 7 8; do
+        adb exec-out screencap -p > "probe/burst${bursts_done}_${j}.png"
+      done
+    fi
     if [ -n "$cur" ] && [ "$cur" != "$last" ]; then
       last="$cur"
       n=$((n + 1))
