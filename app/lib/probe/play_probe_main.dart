@@ -18,6 +18,7 @@ import 'package:tehillah/app/router.dart';
 import 'package:tehillah/game/geometry/pitch_projection.dart';
 import 'package:tehillah/game/scene3d/figure_rig.dart';
 import 'package:tehillah/game/scene3d/kit_library.dart';
+import 'package:tehillah/game/scene3d/match_scene.dart';
 import 'package:tehillah/game/tuning.dart';
 
 /// Which opponent shirt this run looks at (null keeps the match's own pick).
@@ -161,6 +162,9 @@ Future<bool> _tapTextScrolling(String text) async {
   return false;
 }
 
+/// How much slower the match runs, so a screenshot burst can catch the poses.
+const double _slow = 1;
+
 Future<void> _kick(Size s, int i) async {
   // Aim: press on the ball (found with the game's own projection, so it works
   // in any orientation), drag toward a goal corner, lift.
@@ -170,14 +174,45 @@ Future<void> _kick(Size s, int i) async {
   final Offset from = ball == null ? Offset(s.width * 0.5, s.height * 0.66) : Offset(ball.x, ball.y);
   final double gx = goal.left + (goal.right - goal.left) * (i.isEven ? 0.8 : 0.2);
   final double gy = goal.top + (goal.bottom - goal.top) * 0.4;
-  await _drag(from, Offset(gx, gy), burst: i < 6);
-  await _pause(2.5);
+  await _drag(from, Offset(gx, gy), burst: i < 4);
+  await _pause(2.5 * _slow);
   if (_topRoute() == AppRoutes.result) {
     return;
   }
   // If the opponent is shooting, a tap in the goal is the dive.
+  debugPrint('SPIKE burst: dive tap');
   await _tap(Offset(goal.left + (goal.right - goal.left) * (i.isEven ? 0.3 : 0.7), (goal.top + goal.bottom) / 2));
-  await _pause(3.5);
+  await _pause(3.5 * _slow);
+}
+
+/// Shows each clip at fixed times, so the pictures show what the figure does
+/// at each moment and not what the match happened to be doing.
+Future<void> _poseSeries() async {
+  const List<(String, double, String, double)> steps = <(String, double, String, double)>[
+    ('idle_a', 1.0, 'gk_idle', 1.0),
+    ('penalty_kick', 0.0, 'gk_dive', 0.0),
+    ('penalty_kick', 0.3, 'gk_dive', 0.4),
+    ('penalty_kick', 0.55, 'gk_dive', 0.9),
+    ('penalty_kick', 0.771, 'gk_dive', 1.5),
+    ('penalty_kick', 1.1, 'gk_dive', 2.2),
+    ('victory', 1.5, 'gk_catch', 0.8),
+    ('defeat', 1.5, 'gk_block', 0.8),
+  ];
+  // Wait for the pitch to finish preparing, then for the kick-off card to go.
+  for (int tries = 0; tries < 100 && _find('Tap to kick off') == null; tries++) {
+    await _pause(2);
+  }
+  for (int tries = 0; tries < 15 && _find('Tap to kick off') != null; tries++) {
+    await _tapText('Tap to kick off');
+    await _pause(3);
+  }
+  for (int i = 0; i < steps.length; i++) {
+    final (String, double, String, double) st = steps[i];
+    MatchScene.debugHold = (shooter: st.$1, shooterTime: st.$2, keeper: st.$3, keeperTime: st.$4);
+    await _shot('pose-$i-${st.$1}-${st.$2}-${st.$3}-${st.$4}', settle: 5);
+  }
+  MatchScene.debugHold = null;
+  await _pause(1);
 }
 
 Future<void> _drive() async {
@@ -191,7 +226,9 @@ Future<void> _drive() async {
   await _tapText('Tap to kick off');
   await _pause(4);
 
-  // Play to the result screen.
+  await _poseSeries();
+
+  // Play to the result screen, in slow motion so each pose can be caught.
   for (int i = 0; i < 26 && _topRoute() != AppRoutes.result; i++) {
     await _kick(s, i);
     if (i % 4 == 3) {
