@@ -215,6 +215,9 @@ Future<void> _poseSeries() async {
   await _pause(1);
 }
 
+bool _resultShown() =>
+    _find('Play again') != null || _find('Back home') != null || _find('Next round') != null;
+
 Future<void> _drive() async {
   debugPrint('SPIKE clips: probe ready');
   await _shot('load-early', settle: 1);
@@ -229,7 +232,7 @@ Future<void> _drive() async {
   await _poseSeries();
 
   // Play to the result screen, in slow motion so each pose can be caught.
-  for (int i = 0; i < 26 && _topRoute() != AppRoutes.result; i++) {
+  for (int i = 0; i < 60 && !_resultShown(); i++) {
     await _kick(s, i);
     if (i % 4 == 3) {
       await _shot('kick-$i', settle: 0);
@@ -243,12 +246,26 @@ Future<void> _drive() async {
     await _shot('result-retry-offer', settle: 0);
   }
   // Leaving the result screen shows an interstitial.
-  final bool left = await _tapText('Back home') || await _tapText('Play again') || await _tapText('Continue');
+  final bool left = await _tapTextScrolling('Play again') ||
+      await _tapTextScrolling('Continue') ||
+      await _tapTextScrolling('Next round') ||
+      await _tapTextScrolling('Back home');
   debugPrint('SPIKE play: left result: $left');
   await _pause(6);
   await _shot('ad-interstitial', settle: 0);
   await _pause(22);
   await _shot('after-interstitial', settle: 0);
+  // A second match: the 3D pitch must come back at once, not load again.
+  _navigator()?.popUntil((Route<Object?> r) => r.isFirst);
+  await _pause(3);
+  final bool started = await _tapText('Continue: Garden');
+  debugPrint('SPIKE rematch: play tapped $started, route ${_topRoute()}');
+  final Stopwatch wait = Stopwatch()..start();
+  while (wait.elapsed < const Duration(seconds: 150) && _find('Tap to kick off') == null) {
+    await _pause(2);
+  }
+  debugPrint('SPIKE rematch: kick-off card ready after ${wait.elapsed.inSeconds} s: ${_find('Tap to kick off') != null}');
+  await _shot('rematch-ready', settle: 0);
 
   // Rewards from Home and from Settings.
   _navigator()?.popUntil((Route<Object?> r) => r.isFirst);
@@ -270,14 +287,22 @@ Future<void> _drive() async {
   final bool sling = await _tapText('Sling and Stone');
   debugPrint('SPIKE play: sling tapped: $sling');
   await _shot('sling-load', settle: 3);
-  await _pause(25);
+  await _pause(15);
   await _shot('sling-ready', settle: 0);
   await _tap(Offset(s.width * 0.5, s.height * 0.4));
   await _pause(3);
-  for (int i = 0; i < 4; i++) {
+  for (int i = 0; i < 1; i++) {
     await _drag(Offset(s.width * 0.5, s.height * 0.78), Offset(s.width * (0.4 + 0.07 * i), s.height * 0.55));
     await _pause(4);
     await _shot('sling-$i', settle: 0);
   }
+  // Back in for a second round: the pitch must not load again.
+  _navigator()?.popUntil((Route<Object?> r) => r.isFirst);
+  unawaited(_navigator()?.pushNamed(AppRoutes.modes));
+  await _pause(3);
+  final bool slingAgain = await _tapText('Sling and Stone');
+  debugPrint('SPIKE sling again: tapped $slingAgain');
+  await _pause(12);
+  await _shot('sling-again', settle: 0);
   debugPrint('SPIKE flow: done');
 }
