@@ -26,7 +26,10 @@ import 'package:vector_math/vector_math.dart' as vm;
 final class MatchScene implements StageScene {
   MatchScene(this.world);
 
-  static const String figureAsset = 'assets/models/figure.glb';
+  /// One file per role, each holding only the clips that role plays (cut from
+  /// tools/source/figure.glb by tools/strip_clips.py, clip data unchanged).
+  static const String shooterAsset = 'assets/models/figure_shooter.glb';
+  static const String keeperAsset = 'assets/models/figure_keeper.glb';
   static const String ballAsset = 'assets/models/ball.png';
   static const String stadiumAsset = 'assets/models/stadium.glb';
 
@@ -100,9 +103,9 @@ final class MatchScene implements StageScene {
       debugPrint('MatchScene: ball texture unavailable ($error)');
     }
     debugPrint('SPIKE load: shooter');
-    _shooter = await FigureRig.load(figureAsset);
+    _shooter = await FigureRig.load(shooterAsset);
     debugPrint('SPIKE load: keeper');
-    _keeper = await FigureRig.load(figureAsset);
+    _keeper = await FigureRig.load(keeperAsset);
     debugPrint('SPIKE load: done');
     scene
       ..add(_shooter.node)
@@ -161,27 +164,29 @@ final class MatchScene implements StageScene {
   static ({String shooter, double shooterTime, String keeper, double keeperTime})? debugHold;
 
   void _poseShooter() {
-    final hold = debugHold;
-    if (hold != null) {
-      _shooter.pose(<String, ClipMix>{hold.shooter: (time: hold.shooterTime, weight: 1)});
-      return;
-    }
     final KickScript? s = world.script;
     final ({double x, double z}) foot = (x: ClipTable.kickFoot.x, z: ClipTable.kickFoot.z);
     // The kick clip carries the figure from behind the ball onto it, so the
     // node simply stands where the clip ends up with the boot on the ball.
+    // The scene mirrors the clip's x axis (measured on the emulator, 12-30),
+    // so the clip's x is subtracted, not added.
     final vm.Vector3 origin = vm.Vector3(
-      -foot.x,
+      foot.x,
       0,
       SceneSpace.z(Tuning.spotDistance) - foot.z,
     );
     _shooter.node
       ..position = origin
       ..rotation = vm.Quaternion.identity();
+    final hold = debugHold;
+    if (hold != null) {
+      _shooter.pose(<String, ClipMix>{hold.shooter: (time: hold.shooterTime, weight: 1)});
+      return;
+    }
     if (s == null) {
-      _shooter.pose(<String, ClipMix>{
-        'idle_a': (time: _loop(world.clock, 'idle_a'), weight: 1),
-      });
+      // Waiting for the whistle: the first frame of the victory clip, feet
+      // planted and arms down (the idle clip is a boxer's guard).
+      _shooter.pose(<String, ClipMix>{'victory': (time: 0, weight: 1)});
       return;
     }
     final KickTimeline t = s.timeline;
@@ -200,7 +205,7 @@ final class MatchScene implements StageScene {
     final ({double x, double z}) hips = _kickHipsAt(held);
     _shooter.node.position = origin +
         vm.Vector3(
-          (hips.x - ClipTable.restHips.x) * blend,
+          -(hips.x - ClipTable.restHips.x) * blend,
           0,
           (hips.z - ClipTable.restHips.z) * blend,
         );
